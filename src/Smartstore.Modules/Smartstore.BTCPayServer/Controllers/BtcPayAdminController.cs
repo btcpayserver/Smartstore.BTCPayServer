@@ -52,7 +52,6 @@ namespace Smartstore.BTCPayServer.Controllers
         {
             var model = MiniMapper.Map<BtcPaySettings, ConfigurationModel>(settings);
             var myStore = _services.StoreContext.CurrentStore;
-
             ViewBag.Provider = _providerManager.GetProvider("Smartstore.BTCPayServer").Metadata;
             ViewBag.StoreCurrencyCode = _currencyService.PrimaryCurrency.CurrencyCode ?? "EUR";
             ViewBag.UrlWebHook = myStore.Url + "BtcPayHook/Process";

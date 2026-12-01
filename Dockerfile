@@ -40,10 +40,13 @@ ENV ASPNETCORE_URLS="http://+:80"
 WORKDIR /app
 COPY --from=build /app/release/publish .
 
-# Install wkhtmltopdf (script ships with the Smartstore source)
+# Install wkhtmltopdf (script ships with the Smartstore source).
+# The script mixes a bookworm repo into the trixie image and apt 404s
+# intermittently; retry and degrade gracefully (PDF export only)
 COPY --from=smartstore-src /sm/install-wkhtmltopdf.sh /tmp/
-RUN chmod +x /tmp/install-wkhtmltopdf.sh && \
-    /tmp/install-wkhtmltopdf.sh && \
-    rm /tmp/install-wkhtmltopdf.sh
+RUN chmod +x /tmp/install-wkhtmltopdf.sh \
+    && for i in 1 2 3; do /tmp/install-wkhtmltopdf.sh && break || sleep 5; done \
+    || echo "WARNING: wkhtmltopdf installation failed - PDF export degraded" \
+    && rm -f /tmp/install-wkhtmltopdf.sh
 
 ENTRYPOINT ["./Smartstore.Web", "--urls", "http://0.0.0.0:80"]

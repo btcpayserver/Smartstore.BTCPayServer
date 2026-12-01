@@ -1,0 +1,48 @@
+# -----------------------------------------------------------
+# Creates a Docker image by building and publishing 
+# the source within the container
+# -----------------------------------------------------------
+
+FROM mcr.microsoft.com/dotnet/sdk:7.0 AS build
+
+# Copy solution and source
+ARG SOLUTION=Smartstore.sln
+WORKDIR /app
+COPY $SOLUTION ./
+COPY src/ ./src
+COPY tools/ ./tools
+COPY test/ ./test
+COPY nuget.config ./
+
+# Create Modules dir if missing
+RUN mkdir /app/src/Smartstore.Web/Modules -p -v
+
+# Build
+# build only app + module: tools/Smartstore.Packager targets net7.0-windows
+RUN dotnet build src/Smartstore.Web/Smartstore.Web.csproj -c Release --ignore-failed-sources
+RUN dotnet build src/Smartstore.Modules/Smartstore.BTCPayServer/Smartstore.BTCPayServer.csproj -c Release --ignore-failed-sources
+
+# Publish
+WORKDIR /app/src/Smartstore.Web
+RUN dotnet publish Smartstore.Web.csproj -c Release --ignore-failed-sources -o /app/release/publish \
+	--no-self-contained \
+	--no-restore
+
+# Build Docker image
+FROM mcr.microsoft.com/dotnet/aspnet:7.0
+EXPOSE 80
+EXPOSE 443
+ENV ASPNETCORE_URLS "http://+:80;https://+:443"
+WORKDIR /app
+COPY --from=build /app/release/publish .
+
+# Install wkhtmltopdf; apt 404s on stale bullseye lists happen (non-fatal,
+# PDF export only)
+RUN apt-get update -o Acquire::Retries=3 \
+    && apt-get -y --no-install-recommends install wget ca-certificates \
+    && wget -q --tries=3 https://github.com/wkhtmltopdf/packaging/releases/download/0.12.6-1/wkhtmltox_0.12.6-1.buster_amd64.deb \
+    && apt-get -y install ./wkhtmltox_0.12.6-1.buster_amd64.deb \
+    && rm -f ./wkhtmltox_0.12.6-1.buster_amd64.deb \
+    || echo "WARNING: wkhtmltopdf installation failed - PDF export degraded"
+
+ENTRYPOINT ["./Smartstore.Web", "--urls", "http://0.0.0.0:80"]
