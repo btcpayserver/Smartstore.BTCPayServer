@@ -12,7 +12,7 @@ services:
     restart: unless-stopped
     volumes:
       - appdata:/app/App_Data
-      - ./docker/usersettings.json:/app/Config/usersettings.json:ro
+      - ./docker/usersettings5.json:/app/Config/usersettings.json:ro
 
   postgres:
     image: postgres:16-alpine
