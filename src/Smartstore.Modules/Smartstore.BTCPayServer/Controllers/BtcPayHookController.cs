@@ -86,7 +86,7 @@ namespace Smartstore.BTCPayServer.Controllers
                 if (!string.IsNullOrEmpty(order.AuthorizationTransactionId) &&
                     webhookEvent.InvoiceId != order.AuthorizationTransactionId)
                 {
-                    Logger.Information(
+                    Logger.Info(
                         $"BTCPayServer: Ignored webhook for invoice {webhookEvent.InvoiceId} because it was not created for order {order.Id}");
                     return Ok();
                 }

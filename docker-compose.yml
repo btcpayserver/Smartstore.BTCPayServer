@@ -17,6 +17,9 @@ services:
     restart: unless-stopped
     volumes:
       - appdata:/app/App_Data
+      # Forwarded-header config for TLS-terminating proxies (frp, nginx, ...);
+      # accepts forwarded headers from private docker/LAN networks
+      - ./docker/usersettings.json:/app/Config/usersettings.json:ro
 
   postgres:
     image: postgres:17-alpine

@@ -8,6 +8,7 @@ using Smartstore.BTCPayServer.Models;
 using Smartstore.Core.Common.Services;
 using Smartstore.Core;
 using System.Security.Cryptography;
+using System.Text;
 using System.Web;
 using BTCPayServer.Client;
 using Microsoft.AspNetCore.Http;

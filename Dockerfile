@@ -19,6 +19,10 @@ ENV DOTNET_ROLL_FORWARD=Major
 WORKDIR /app
 COPY --from=smartstore-src /sm/ .
 COPY src/Smartstore.Modules/Smartstore.BTCPayServer/ ./src/Smartstore.Modules/Smartstore.BTCPayServer/
+# Smartstore 6.4.0 ships an HTML comment inside the <columns> tag helper of
+# _Grid.Topics.cshtml; .NET 10 SDK patches newer than the 6.4.0 release
+# reject that (RZ2009) - strip the comment for the build
+RUN sed -i 's|<!-- Invisible columns -->||g' src/Smartstore.Web/Areas/Admin/Views/Topic/_Grid.Topics.cshtml
 RUN dotnet sln Smartstore.sln add src/Smartstore.Modules/Smartstore.BTCPayServer/Smartstore.BTCPayServer.csproj
 RUN dotnet build Smartstore.sln -c Release
 
