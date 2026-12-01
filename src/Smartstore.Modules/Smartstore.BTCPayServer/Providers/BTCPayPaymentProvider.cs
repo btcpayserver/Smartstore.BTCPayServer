@@ -28,6 +28,11 @@ namespace Smartstore.BTCPayServer.Providers
     [SystemName("Smartstore.BTCPayServer")]
     [FriendlyName("BTCPayServer")]
     [Order(1)]
+#if NET10_0_OR_GREATER
+    // Smartstore 6.4+ reads the payment method type from this attribute
+    // (the PaymentMethodType property was removed from PaymentMethodBase)
+    [PaymentMethod(PaymentMethodType.Redirection)]
+#endif
     public class BTCPayPaymentProvider : PaymentMethodBase, IConfigurable, IExchangeRateProvider
     {
         // https://smartstore.atlassian.net/wiki/spaces/SMNET40/pages/1927643267/How+to+write+a+Payment+Plugin
@@ -96,7 +101,9 @@ namespace Smartstore.BTCPayServer.Providers
         /// <summary>
         /// For more information about supported payment types and there function make a right click on PaymentMethodType and go to definition.
         /// </summary>
+#if !NET10_0_OR_GREATER
         public override PaymentMethodType PaymentMethodType => PaymentMethodType.Redirection;
+#endif
 
 
         public RouteInfo GetConfigurationRoute()

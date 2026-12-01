@@ -1,43 +1,45 @@
-# -----------------------------------------------------------
-# Creates a Docker image by building and publishing 
-# the source within the container
-# -----------------------------------------------------------
+# Builds Smartstore (pinned release) with the BTCPayServer payment module
+# preinstalled. The module source from this repository is compiled against a
+# pinned Smartstore release inside the core source tree, then the whole
+# Smartstore.Web app is published with the module output in Modules/.
+ARG SMARTSTORE_VERSION=6.4.0
 
-FROM mcr.microsoft.com/dotnet/sdk:7.0 AS build
+# Fetch the Smartstore source tree the module builds against
+FROM alpine/git AS smartstore-src
+ARG SMARTSTORE_VERSION
+WORKDIR /sm
+RUN git clone --depth 1 --branch "${SMARTSTORE_VERSION}" https://github.com/smartstore/Smartstore.git .
 
-# Copy solution and source
-ARG SOLUTION=Smartstore.sln
+# Build the full solution (core + bundled modules + this module)
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG SMARTSTORE_VERSION
+# Smartstore 6.x ships its ModuleBuilder packager prebuilt for .NET 9;
+# roll forward onto the container's .NET 10 runtime
+ENV DOTNET_ROLL_FORWARD=Major
 WORKDIR /app
-COPY $SOLUTION ./
-COPY src/ ./src
-COPY test/ ./test
-COPY nuget.config ./
+COPY --from=smartstore-src /sm/ .
+COPY src/Smartstore.Modules/Smartstore.BTCPayServer/ ./src/Smartstore.Modules/Smartstore.BTCPayServer/
+RUN dotnet sln Smartstore.sln add src/Smartstore.Modules/Smartstore.BTCPayServer/Smartstore.BTCPayServer.csproj
+RUN dotnet build Smartstore.sln -c Release
 
-# Create Modules dir if missing
-RUN mkdir /app/src/Smartstore.Web/Modules -p -v
-
-# Build
-RUN dotnet build $SOLUTION -c Release
-
-# Publish
+# Publish Smartstore.Web; the Modules/** include in Smartstore.Web.csproj
+# ships the module output in Modules/Smartstore.BTCPayServer
 WORKDIR /app/src/Smartstore.Web
 RUN dotnet publish Smartstore.Web.csproj -c Release -o /app/release/publish \
-	--no-self-contained \
-	--no-restore
+    --no-self-contained \
+    --no-restore
 
-# Build Docker image
-FROM mcr.microsoft.com/dotnet/aspnet:7.0
+# Runtime image (mirrors the upstream Smartstore Dockerfile for 6.4.x)
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
 EXPOSE 80
-EXPOSE 443
-ENV ASPNETCORE_URLS "http://+:80;https://+:443"
+ENV ASPNETCORE_URLS="http://+:80"
 WORKDIR /app
 COPY --from=build /app/release/publish .
 
-# Install wkhtmltopdf
-RUN apt update &&\
-	apt -y install wget &&\
-	wget https://github.com/wkhtmltopdf/packaging/releases/download/0.12.6-1/wkhtmltox_0.12.6-1.buster_amd64.deb &&\ 
-	apt -y install ./wkhtmltox_0.12.6-1.buster_amd64.deb &&\
-	rm ./wkhtmltox_0.12.6-1.buster_amd64.deb
+# Install wkhtmltopdf (script ships with the Smartstore source)
+COPY --from=smartstore-src /sm/install-wkhtmltopdf.sh /tmp/
+RUN chmod +x /tmp/install-wkhtmltopdf.sh && \
+    /tmp/install-wkhtmltopdf.sh && \
+    rm /tmp/install-wkhtmltopdf.sh
 
 ENTRYPOINT ["./Smartstore.Web", "--urls", "http://0.0.0.0:80"]

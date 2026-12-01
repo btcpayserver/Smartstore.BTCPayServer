@@ -1,8 +1,39 @@
-version: "3.4"
+name: smartstore-btcpay
+
 services:
   web:
-    image: ghcr.io/smartstore/smartstore-linux
-    container_name: smartstore_btcpay
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SMARTSTORE_VERSION: 6.4.0
+    image: smartstore-btcpay:latest
+    container_name: smartstore-btcpay-web
     ports:
-      - "80:80"
+      - "8089:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
+    volumes:
+      - appdata:/app/App_Data
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: smartstore-btcpay-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: "smartstore_btcpay"
+      POSTGRES_DB: "smartstore"
+      POSTGRES_USER: "postgres"
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smartstore"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  dbdata:
+  appdata:
