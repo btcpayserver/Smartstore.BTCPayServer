@@ -27,6 +27,19 @@ namespace Smartstore.BTCPayServer.Configuration
         /// </summary>
         public string? WebHookSecret { get; set; }
 
+        /// <summary>
+        /// One-time token that protects the automatic configuration callback
+        /// (a fresh token is issued each time an admin starts the automatic
+        /// configuration and is required by the callback)
+        /// </summary>
+        public string? AuthorizeState { get; set; }
+
+        /// <summary>
+        /// Unix timestamp (UTC) of when the automatic configuration callback
+        /// token was issued; callbacks are rejected once the token is expired
+        /// </summary>
+        public long AuthorizeStateIssuedAtUtc { get; set; }
+
         public decimal AdditionalFee { get; set; }
 
         public bool AdditionalFeePercentage { get; set; }

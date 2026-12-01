@@ -34,9 +34,26 @@ namespace Smartstore.BTCPayServer.Services
 
         public static bool CheckSecretKey(string key, string message, string signature)
         {
-            var msgBytes = HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(message));
-            string hashString = msgBytes.Aggregate(string.Empty, (current, x) => current + $"{x:x2}");
-            return (hashString == signature);
+            if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(signature))
+                return false;
+
+            // BTCPay signs webhooks with HMAC-SHA256 given as a 64 character
+            // hex string; malformed signatures are rejected before comparing
+            if (signature.Length != 64)
+                return false;
+
+            byte[] providedSignature;
+            try
+            {
+                providedSignature = Convert.FromHexString(signature);
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException)
+            {
+                return false;
+            }
+
+            var expectedSignature = HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(message));
+            return CryptographicOperations.FixedTimeEquals(expectedSignature, providedSignature);
         }
 
         public async Task<InvoiceData> CreateInvoice(BtcPaySettings settings, PaymentDataModel paymentData)
@@ -159,7 +176,10 @@ namespace Smartstore.BTCPayServer.Services
             var newPaymentStatus = order.PaymentStatus;
             var newOrderStatus = order.OrderStatus;
 
-            order.AuthorizationTransactionId = invoiceData.Id;
+            // keep the invoice id that was stored for this order at checkout;
+            // webhook data must not repoint it, refunds are computed against it
+            if (string.IsNullOrEmpty(order.AuthorizationTransactionId))
+                order.AuthorizationTransactionId = invoiceData.Id;
             switch (invoiceData.Status)
             {
                 case InvoiceStatus.New:
