@@ -57,7 +57,7 @@ jobs:
           OUT=/tmp/smartstore/src/Smartstore.Web/Modules/Smartstore.BTCPayServer
           # the build does not copy the descriptor into the output directory
           cp /tmp/smartstore/src/Smartstore.Modules/Smartstore.BTCPayServer/module.json "$OUT/"
-          cd /tmp/smartstore/src/Smartstore.Web/Modules
+          cd /tmp/smartstore/src/Smartstore.Web
           zip -r "$GITHUB_WORKSPACE/Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip" Modules/Smartstore.BTCPayServer
           cd "$GITHUB_WORKSPACE"
           unzip -l "Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip"
