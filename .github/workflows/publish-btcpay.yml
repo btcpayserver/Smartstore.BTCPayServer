@@ -1,7 +1,7 @@
 ﻿name: Create Release (Smartstore 6.x)
 
 on:
-  create:
+  push:
     tags:
       - 'BTCPayServer/6*'
 
@@ -14,11 +14,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Skip non-6.x tags
+        run: |
+          if [[ "$GITHUB_REF_NAME" != "BTCPayServer/6"* ]]; then
+            echo "Tag $GITHUB_REF_NAME is not a Smartstore 6.x release tag - skipping."
+            exit 0
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Extract module version from tag
-        run: echo "MODULE_VERSION=${GITHUB_REF#refs/tags/BTCPayServer/}" >> "$GITHUB_ENV"
+        run: echo "MODULE_VERSION=${GITHUB_REF_NAME#BTCPayServer/}" >> "$GITHUB_ENV"
 
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
@@ -47,18 +54,14 @@ jobs:
 
       - name: Package release zip
         run: |
+          OUT=/tmp/smartstore/src/Smartstore.Web/Modules/Smartstore.BTCPayServer
+          # the build does not copy the descriptor into the output directory
+          cp /tmp/smartstore/src/Smartstore.Modules/Smartstore.BTCPayServer/module.json "$OUT/"
           cd /tmp/smartstore/src/Smartstore.Web/Modules
-          zip -r "$GITHUB_WORKSPACE/Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip" Smartstore.BTCPayServer
-          unzip -l "$GITHUB_WORKSPACE/Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip" | head -12
-          unzip -p "$GITHUB_WORKSPACE/Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip" Modules/Smartstore.BTCPayServer/module.json | grep -E '"(Version|MinAppVersion)"'
-
-      - name: Verify tag matches asset file name
-        run: |
-          ASSET_BASE_NAME="Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}"
-          if [[ "$ASSET_BASE_NAME" != *"$MODULE_VERSION" ]]; then
-            echo "Error: Tag name does not match asset file name."
-            exit 1
-          fi
+          zip -r "$GITHUB_WORKSPACE/Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip" Modules/Smartstore.BTCPayServer
+          cd "$GITHUB_WORKSPACE"
+          unzip -l "Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip"
+          unzip -p "Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip" Modules/Smartstore.BTCPayServer/module.json | grep -E '"(Version|MinAppVersion)"'
 
       - name: Create Release and upload asset
         env:
