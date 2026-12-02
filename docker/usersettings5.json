@@ -1,0 +1,17 @@
+{
+  "Smartstore": {
+    "ReverseProxy": {
+      "Enabled": true,
+      "ForwardForHeader": true,
+      "ForwardProtoHeader": true,
+      "ForwardHostHeader": true,
+      "KnownProxies": [
+        "172.27.0.1",
+        "172.17.0.1",
+        "172.18.0.1",
+        "172.19.0.1"
+      ]
+    },
+    "UseDeveloperExceptionPage": true
+  }
+}

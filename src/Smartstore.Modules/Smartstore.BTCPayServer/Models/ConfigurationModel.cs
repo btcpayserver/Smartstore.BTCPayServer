@@ -9,17 +9,20 @@ namespace Smartstore.BTCPayServer.Models
     {
 
         [LocalizedDisplay("*BtcPayUrl")]
-        //[Url]
-        [Required]
+        // no [Required]: emptiness is handled by the activation/wizard flow
+        // (IsConfigured), and the required marker renders a false validation
+        // error state on this page
         public string? BtcPayUrl { get; set; }
 
         [LocalizedDisplay("*ApiKey")]
+        [DataType(DataType.Password)]
         public string? ApiKey { get; set; }
 
         [LocalizedDisplay("*BtcPayStoreID")]
         public string? BtcPayStoreID { get; set; }
 
         [LocalizedDisplay("*WebHookSecret")]
+        [DataType(DataType.Password)]
         public string? WebHookSecret { get; set; }
 
         [LocalizedDisplay("Admin.Configuration.Payment.Methods.AdditionalFee")]

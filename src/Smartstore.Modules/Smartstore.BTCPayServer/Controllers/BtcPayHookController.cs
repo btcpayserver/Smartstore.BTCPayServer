@@ -40,7 +40,6 @@ namespace Smartstore.BTCPayServer.Controllers
             {
                 string jsonStr = await new StreamReader(Request.Body).ReadToEndAsync();
                 var webhookEvent = JsonConvert.DeserializeObject<WebhookInvoiceEvent>(jsonStr);
-                var signature = btcPaySig.Split('=')[1];
                 if(webhookEvent is null ||  webhookEvent?.InvoiceId?.StartsWith("__test__") is true || webhookEvent?.Type == WebhookEventType.InvoiceCreated)
                 {
                    return Ok();
@@ -62,12 +61,36 @@ namespace Smartstore.BTCPayServer.Controllers
                     return StatusCode(StatusCodes.Status422UnprocessableEntity);
                 }
                 var settings = await  _services.SettingFactory.LoadSettingsAsync<BtcPaySettings>(order.StoreId);
-              
-                if (settings.WebHookSecret is not  null && !BtcPayService.CheckSecretKey(settings.WebHookSecret, jsonStr, signature))
+
+                // webhooks are only processed for stores with a configured
+                // webhook secret; without it the signature cannot be verified
+                if (string.IsNullOrWhiteSpace(settings.WebHookSecret))
+                {
+                    Logger.Error("Webhook secret is not configured");
+                    return StatusCode(StatusCodes.Status400BadRequest);
+                }
+
+                var sigParts = btcPaySig?.Split('=', 2);
+                if (sigParts is null || sigParts.Length != 2 ||
+                    !BtcPayService.CheckSecretKey(settings.WebHookSecret, jsonStr, sigParts[1]))
                 {
                     Logger.Error("Bad secret key");
                     return StatusCode(StatusCodes.Status400BadRequest);
                 }
+
+                // BTCPay sends webhooks for every invoice of the connected
+                // store, and invoices created outside the checkout (point of
+                // sale apps, pay buttons) can carry any orderId in their
+                // metadata. Only the invoice that was created for this order
+                // at checkout may change it.
+                if (!string.IsNullOrEmpty(order.AuthorizationTransactionId) &&
+                    webhookEvent.InvoiceId != order.AuthorizationTransactionId)
+                {
+                    Logger.Info(
+                        $"BTCPayServer: Ignored webhook for invoice {webhookEvent.InvoiceId} because it was not created for order {order.Id}");
+                    return Ok();
+                }
+
                 var invoice = await  _btcPayService.GetInvoice(settings, webhookEvent.InvoiceId);
 
                 if (await _btcPayService.UpdateOrderWithInvoice(order, invoice, webhookEvent))

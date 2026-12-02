@@ -1,15 +1,35 @@
 **NOTE: This fork of Smartstore hosts the plugin source code for the BTCPay Server integration. You can view its README at [src/Smartstore.Modules/Smartstore.BTCPayServer/README.md](src/Smartstore.Modules/Smartstore.BTCPayServer/README.md).**
 
-## Building the plugin
-Running `build-btcpayplugin.ps1` or `build-btcpayplugin.sh` will build the plugin and place the resulting zip file in `build/packages` which you can then use to install.
+## Compatibility
 
-## Releasing the plugin
-A github actions workflow is configured to automatically build and release the plugin when a new tag is pushed to the repository. 
-The workflow will build the plugin and upload it to the [releases page](https://github.com/btcpayserver/Smartstore.BTCPayServer/releases/)
-The tag name must be in the format `BTCPayServer/{version}`, where `{version}` is the version of the plugin as defined in `src\Smartstore.Modules\Smartstore.BTCPayServer\module.json`.
+The module source builds against **Smartstore 5.0.5** (bundled in this repository, .NET 7) and **Smartstore 6.4** (.NET 10) — target-framework conditional compilation handles the differences (e.g. the payment method type is a `PaymentMethodBase` property on 5.x and a `[PaymentMethod]` class attribute on 6.x). Both lines are covered by builds and runtime tests.
+
+## Building the plugin
+
+The repository ships two ready-to-use Docker rigs that build the module against a pinned Smartstore core and publish it preinstalled into the app image — no local Smartstore checkout or .NET toolchain required (see *Testing* below).
+
+To build the module against the bundled Smartstore 5.0.5 sources directly, run `build-btcpayplugin.ps1` or `build-btcpayplugin.sh`; the resulting zip is placed in `build/packages`. To build against Smartstore 6.4, clone that core release, copy this module into `src/Smartstore.Modules/`, add it to the solution and build with the .NET 10 SDK (set `DOTNET_ROLL_FORWARD=Major` so the prebuilt .NET 9 ModuleBuilder packager runs).
 
 ## Testing without debugging
-Simply run `docker compose up` in this directory and the latest version of SmartStore will be run on `http://localhost`. Just use the SQLite db option and you're good to go. 
+
+```bash
+# Smartstore 6.4 rig with the module preinstalled (http://localhost:8089)
+docker compose up --build
+
+# Smartstore 5.0.5 rig (http://localhost:8090)
+docker compose -f docker-compose-5x.yml up --build
+```
+
+Both rigs start PostgreSQL (with healthcheck) and land on the Smartstore installer on first start. For an unattended install, place an `installmodel.json` (admin credentials + database settings, see `Smartstore.Core/Platform/Installation/InstallationModel.cs`) into the container's `App_Data` directory, restart the web container and open `/install` once. Restart the container after installation completes.
+
+When exposing a rig through a TLS-terminating proxy (frp, nginx, Cloudflare, ...), both rigs mount a `Config/usersettings.json` that accepts forwarded `X-Forwarded-*` headers from private networks. Without it the application sees plain HTTP behind the proxy and redirects in a loop once store SSL is enabled (`Store > SslEnabled`). Note that Smartstore 5.0.5 only supports `KnownProxies` (exact IPs, e.g. the Docker network gateway), while 6.4 also supports `KnownNetworks` (CIDR).
+
+## Releasing the plugin
+
+Release tags use the format `BTCPayServer/{version}`, where `{version}` is the module version from `src/Smartstore.Modules/Smartstore.BTCPayServer/module.json`.
+
+- **Smartstore 6.x releases are automated**: pushing a tag matching `BTCPayServer/6*` triggers the GitHub workflow, which fetches the pinned latest Smartstore core release (currently 6.4.0, set via the `SMARTSTORE_VERSION` env in the workflow), injects the module, stamps the module `Version` from the tag and `MinAppVersion` to the core version, builds with .NET 10 and publishes `Smartstore.Module.Smartstore.BTCPayServer.{version}.zip` to the [releases page](https://github.com/btcpayserver/Smartstore.BTCPayServer/releases/).
+- **Smartstore 5.x releases are manual** (the workflow does not fire for `BTCPayServer/5*` tags): build the module against the bundled 5.0.5 core (see above), adjust `Version` in `module.json` (keep `MinAppVersion: 5.0.5`), zip the module output with a `Modules/Smartstore.BTCPayServer/` root and attach it to a manually created release.
 
 
 ---

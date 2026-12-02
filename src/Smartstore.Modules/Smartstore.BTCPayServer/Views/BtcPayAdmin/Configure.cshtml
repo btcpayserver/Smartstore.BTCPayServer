@@ -94,7 +94,10 @@
                     <smart-label asp-for="ApiKey" />
             </div>
             <div class="adminData">
-                <setting-editor asp-for="ApiKey" />
+                @* the stored value must be passed explicitly: ASP.NET Core
+                   never emits the value attribute for password inputs from
+                   the model alone *@
+                <setting-editor asp-for="ApiKey" value="@(Model.ApiKey ?? "")" autocomplete="new-password" />
                 <span asp-validation-for="ApiKey"/>
             </div>
          </div>
@@ -135,7 +138,7 @@
             <smart-label asp-for="WebHookSecret" />
         </div>
         <div class="adminData">
-            <setting-editor asp-for="WebHookSecret" />
+            <setting-editor asp-for="WebHookSecret" value="@(Model.WebHookSecret ?? "")" autocomplete="new-password" />
             <span asp-validation-for="WebHookSecret" />
         </div>
     </div>
