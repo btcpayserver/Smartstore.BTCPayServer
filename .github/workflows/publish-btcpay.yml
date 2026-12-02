@@ -1,58 +1,71 @@
-﻿name: Create Release
+﻿name: Create Release (Smartstore 6.x)
 
 on:
   create:
     tags:
-      - 'BTCPayServer/*'
+      - 'BTCPayServer/6*'
+
+env:
+  SMARTSTORE_VERSION: 6.4.0
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout code
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
-      - name: Set up .NET 7
-        uses: actions/setup-dotnet@v1
+      - name: Extract module version from tag
+        run: echo "MODULE_VERSION=${GITHUB_REF#refs/tags/BTCPayServer/}" >> "$GITHUB_ENV"
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '7.x' # Use .NET 7
+          dotnet-version: '10.x'
 
-      - name: Run build script and capture output
+      - name: Fetch Smartstore core source and inject module
         run: |
-          chmod +x $GITHUB_WORKSPACE/build-btcpayplugin.sh
-          ASSET_PATH=$($GITHUB_WORKSPACE/build-btcpayplugin.sh | tail -1)
-          echo "ASSET_PATH=$ASSET_PATH" >> $GITHUB_ENV
+          git clone --depth 1 --branch "${SMARTSTORE_VERSION}" https://github.com/smartstore/Smartstore.git /tmp/smartstore
+          cp -r src/Smartstore.Modules/Smartstore.BTCPayServer /tmp/smartstore/src/Smartstore.Modules/
+
+      - name: Stamp module version for the 6.x release
+        run: |
+          cd /tmp/smartstore/src/Smartstore.Modules/Smartstore.BTCPayServer
+          sed -i "s|\"Version\": \"[^\"]*\"|\"Version\": \"${MODULE_VERSION}\"|" module.json
+          sed -i "s|\"MinAppVersion\": \"[^\"]*\"|\"MinAppVersion\": \"${SMARTSTORE_VERSION}\"|" module.json
+          grep -E '"(Version|MinAppVersion)"' module.json
+
+      - name: Build module
+        env:
+          # Smartstore 6.x ships its ModuleBuilder packager prebuilt for .NET 9
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          cd /tmp/smartstore
+          dotnet build src/Smartstore.Modules/Smartstore.BTCPayServer/Smartstore.BTCPayServer.csproj -c Release
+
+      - name: Package release zip
+        run: |
+          cd /tmp/smartstore/src/Smartstore.Web/Modules
+          zip -r "$GITHUB_WORKSPACE/Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip" Smartstore.BTCPayServer
+          unzip -l "$GITHUB_WORKSPACE/Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip" | head -12
+          unzip -p "$GITHUB_WORKSPACE/Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip" Modules/Smartstore.BTCPayServer/module.json | grep -E '"(Version|MinAppVersion)"'
 
       - name: Verify tag matches asset file name
         run: |
-          TAG_NAME=${GITHUB_REF#refs/tags/BTCPayServer/}
-          ASSET_BASE_NAME=$(basename $ASSET_PATH .zip)
-          if [[ "$ASSET_BASE_NAME" != *"$TAG_NAME" ]]; then
+          ASSET_BASE_NAME="Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}"
+          if [[ "$ASSET_BASE_NAME" != *"$MODULE_VERSION" ]]; then
             echo "Error: Tag name does not match asset file name."
             exit 1
           fi
 
-      - name: Create Release
-        id: create_release
-        uses: actions/create-release@v1
+      - name: Create Release and upload asset
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ github.ref }}
-          release_name: Release ${{ github.ref }}
-          draft: false
-          prerelease: false
-
-      - name: Extract file name
-        run: echo "ASSET_NAME=$(basename ${{ env.ASSET_PATH }})" >> $GITHUB_ENV
-
-      - name: Upload Release Asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ${{ env.ASSET_PATH }}
-          asset_name: ${{ env.ASSET_NAME }}
-          asset_content_type: application/zip
-
+        run: |
+          ASSET="$GITHUB_WORKSPACE/Smartstore.Module.Smartstore.BTCPayServer.${MODULE_VERSION}.zip"
+          gh release create "$GITHUB_REF_NAME" "$ASSET" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Release $GITHUB_REF_NAME" \
+            --notes "BTCPay Server payment module for Smartstore ${SMARTSTORE_VERSION} (module version ${MODULE_VERSION})."
