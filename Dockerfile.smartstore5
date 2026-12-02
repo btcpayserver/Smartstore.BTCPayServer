@@ -19,13 +19,19 @@ RUN mkdir /app/src/Smartstore.Web/Modules -p -v
 
 # Build
 # build only app + module: tools/Smartstore.Packager targets net7.0-windows
-# data providers are unreferenced and copied from their bin folders at
+# data providers are unreferenced and collected from their bin folders at
 # publish time (Smartstore.Data.targets) - build them explicitly
 RUN dotnet build src/Smartstore.Data/Smartstore.Data.PostgreSql/Smartstore.Data.PostgreSql.csproj -c Release --ignore-failed-sources \
     && dotnet build src/Smartstore.Data/Smartstore.Data.Sqlite/Smartstore.Data.Sqlite.csproj -c Release --ignore-failed-sources \
     && dotnet build src/Smartstore.Data/Smartstore.Data.SqlServer/Smartstore.Data.SqlServer.csproj -c Release --ignore-failed-sources \
     && dotnet build src/Smartstore.Data/Smartstore.Data.MySql/Smartstore.Data.MySql.csproj -c Release --ignore-failed-sources \
     || true
+# build every bundled module (the full sln build fails on the Windows-only
+# packager tools); Smartstore.Web.csproj publishes src/Smartstore.Web/Modules/
+RUN for m in src/Smartstore.Modules/*/; do \
+        proj=$(basename "$m"); \
+        dotnet build "src/Smartstore.Modules/$proj/"*.csproj -c Release --ignore-failed-sources || exit 1; \
+    done
 RUN dotnet build src/Smartstore.Web/Smartstore.Web.csproj -c Release --ignore-failed-sources
 RUN dotnet build src/Smartstore.Modules/Smartstore.BTCPayServer/Smartstore.BTCPayServer.csproj -c Release --ignore-failed-sources
 

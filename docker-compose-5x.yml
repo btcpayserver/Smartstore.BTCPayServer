@@ -4,6 +4,8 @@ services:
   web:
     image: smartstore-btcpay:5.0.5
     container_name: smartstore5-btcpay-web
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
     ports:
       - "8090:80"
     depends_on:
